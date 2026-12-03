@@ -123,7 +123,14 @@ double Cell::density(int32_t instance) const
 
 void Cell::set_temperature(double T, int32_t instance, bool set_contained)
 {
-  if (settings::temperature_method == TemperatureMethod::INTERPOLATION) {
+  if (!std::isfinite(T) || T < 0.0) {
+    throw std::runtime_error {fmt::format(
+      "Temperature of {} K is not a finite, non-negative value.", T)};
+  }
+
+  // The bounds are inverted until cross section temperatures are loaded.
+  if (settings::temperature_method == TemperatureMethod::INTERPOLATION &&
+      data::temperature_min <= data::temperature_max) {
     if (T < (data::temperature_min - settings::temperature_tolerance)) {
       throw std::runtime_error {
         fmt::format("Temperature of {} K is below minimum temperature at "
@@ -1265,10 +1272,8 @@ vector<int32_t> Region::surfaces() const
 void read_cells(pugi::xml_node node)
 {
   // Count the number of cells.
-  int n_cells = 0;
-  for (pugi::xml_node cell_node : node.children("cell")) {
-    n_cells++;
-  }
+  auto cell_nodes = node.children("cell");
+  int n_cells = std::distance(cell_nodes.begin(), cell_nodes.end());
 
   // Loop over XML cell elements and populate the array.
   model::cells.reserve(n_cells);
@@ -1694,7 +1699,6 @@ vector<ParentCell> Cell::exhaustive_find_parent_cells(int32_t instance) const
   int32_t univ_idx = this->universe_;
 
   while (true) {
-    const auto& univ = model::universes[univ_idx];
     prev_univ_idx = univ_idx;
 
     // search for a cell that is filled w/ this universe
